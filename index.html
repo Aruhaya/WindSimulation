@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>AeroSmoke — Wind Tunnel Smoke-Streak Aerodynamic Analyzer</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path d="M3 8c4-3 8-3 12 0s6 3 6 0"/>
+        <path d="M3 12c5 0 7-4 11-4s5 4 7 4"/>
+        <path d="M3 16c4 3 8 3 12 0s6-3 6 0"/>
+      </svg>
+      <div>
+        <h1>AeroSmoke Analyzer</h1>
+        <p class="subtitle">Wind-Tunnel Smoke-Streak Aerodynamicity Judge</p>
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <label class="btn btn-primary" for="image-upload">
+        <span aria-hidden="true">📤</span> Upload Smoke Image
+      </label>
+      <input type="file" id="image-upload" accept="image/*" hidden>
+      <button type="button" id="btn-export-png" class="btn btn-secondary">
+        <span aria-hidden="true">🖼️</span> Export PNG
+      </button>
+      <button type="button" id="btn-export-json" class="btn btn-secondary">
+        <span aria-hidden="true">📊</span> Export JSON
+      </button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- Left Controls Panel -->
+    <aside class="panel panel-controls" aria-label="Analysis Controls">
+      <section class="control-group">
+        <h2>Sample Wind Tunnel Cases</h2>
+        <div class="preset-grid" id="preset-list"></div>
+      </section>
+
+      <section class="control-group">
+        <h2>Flow &amp; Image Setup</h2>
+        <div class="field">
+          <label for="flow-direction">Flow Direction</label>
+          <select id="flow-direction">
+            <option value="ltr" selected>Left → Right</option>
+            <option value="rtl">Right → Left</option>
+            <option value="ttb">Top → Bottom</option>
+            <option value="btt">Bottom → Top</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="smoke-polarity">Smoke Polarity</label>
+          <select id="smoke-polarity">
+            <option value="bright" selected>Bright Smoke on Dark Tunnel</option>
+            <option value="dark">Dark Smoke on Bright Background</option>
+          </select>
+        </div>
+      </section>
+
+      <section class="control-group">
+        <h2>Streak Detection Tuning</h2>
+        <div class="field">
+          <div class="field-row">
+            <label for="threshold-slider">Sensitivity Threshold</label>
+            <span class="val-badge" id="threshold-val">0.22</span>
+          </div>
+          <input type="range" id="threshold-slider" min="0.06" max="0.55" step="0.01" value="0.22">
+        </div>
+
+        <div class="field">
+          <div class="field-row">
+            <label for="contrast-slider">Contrast Boost</label>
+            <span class="val-badge" id="contrast-val">1.40×</span>
+          </div>
+          <input type="range" id="contrast-slider" min="0.6" max="3.0" step="0.05" value="1.40">
+        </div>
+
+        <div class="field">
+          <div class="field-row">
+            <label for="streams-slider">Max Streamlines</label>
+            <span class="val-badge" id="streams-val">24</span>
+          </div>
+          <input type="range" id="streams-slider" min="6" max="45" step="1" value="24">
+        </div>
+      </section>
+
+      <section class="control-group">
+        <h2>Object Masking</h2>
+        <p class="hint">Auto-detects dark models. Paint manually if your model is bright or complex.</p>
+        <div class="mode-pills" role="radiogroup" aria-label="Mask tool mode">
+          <label class="pill">
+            <input type="radio" name="mask-mode" value="none" checked>
+            <span>Inspect</span>
+          </label>
+          <label class="pill">
+            <input type="radio" name="mask-mode" value="paint">
+            <span>Paint Model</span>
+          </label>
+          <label class="pill">
+            <input type="radio" name="mask-mode" value="erase">
+            <span>Erase</span>
+          </label>
+        </div>
+        <div class="field">
+          <div class="field-row">
+            <label for="brush-size">Brush Size</label>
+            <span class="val-badge" id="brush-val">18 px</span>
+          </div>
+          <input type="range" id="brush-size" min="4" max="60" step="2" value="18">
+        </div>
+        <button type="button" id="btn-clear-mask" class="btn btn-secondary btn-full">
+          Reset to Auto-Detect
+        </button>
+      </section>
+    </aside>
+
+    <!-- Center Canvas Viewport -->
+    <section class="viewport-area" aria-label="Wind Tunnel Visualization">
+      <div class="overlay-bar">
+        <span class="bar-label">Overlays:</span>
+        <label class="toggle-chip">
+          <input type="checkbox" id="ov-streams" checked>
+          <span>Streamlines</span>
+        </label>
+        <label class="toggle-chip">
+          <input type="checkbox" id="ov-wake" checked>
+          <span>Wake &amp; Separation</span>
+        </label>
+        <label class="toggle-chip">
+          <input type="checkbox" id="ov-object" checked>
+          <span>Model Bounds</span>
+        </label>
+        <label class="toggle-chip">
+          <input type="radio" name="field-overlay" value="none" checked>
+          <span>No Field</span>
+        </label>
+        <label class="toggle-chip">
+          <input type="radio" name="field-overlay" value="velocity">
+          <span>Velocity (V/V∞)</span>
+        </label>
+        <label class="toggle-chip">
+          <input type="radio" name="field-overlay" value="pressure">
+          <span>Pressure (Cp)</span>
+        </label>
+      </div>
+
+      <div class="canvas-stage" id="drop-zone">
+        <canvas id="main-canvas"></canvas>
+        <div class="drop-hint" id="drop-hint" hidden>
+          Drop wind-tunnel smoke image here
+        </div>
+      </div>
+
+      <div class="legend-bar" id="legend-bar">
+        <span class="legend-item"><i class="swatch swatch-laminar"></i> Low Curvature / Laminar</span>
+        <span class="legend-item"><i class="swatch swatch-deflect"></i> High Deflection / Shear</span>
+        <span class="legend-item"><i class="swatch swatch-wake"></i> Separated Wake Zone</span>
+        <span class="legend-item"><i class="swatch swatch-obj"></i> Detected Model</span>
+      </div>
+    </section>
+
+    <!-- Right Aerodynamic Verdict & Telemetry Panel -->
+    <aside class="panel panel-results" aria-label="Aerodynamic Verdict">
+      <section class="score-card" id="score-card">
+        <div class="score-header">
+          <div>
+            <span class="eyebrow">Aerodynamicity Score</span>
+            <div class="score-value-row">
+              <strong id="score-num">--</strong>
+              <span class="score-max">/ 100</span>
+            </div>
+          </div>
+          <div class="grade-badge" id="grade-badge" aria-label="Aerodynamic Grade">--</div>
+        </div>
+        <div class="drag-class" id="drag-class">Analyzing flow...</div>
+        <progress id="score-progress" max="100" value="0"></progress>
+      </section>
+
+      <section class="subscores-card">
+        <h2>Flow Breakdown</h2>
+        <div class="subscore-row">
+          <div class="field-row"><span>Wake Compactness</span><strong id="sub-wake">--</strong></div>
+          <progress id="bar-wake" max="100" value="0"></progress>
+        </div>
+        <div class="subscore-row">
+          <div class="field-row"><span>Laminar Coherence</span><strong id="sub-laminar">--</strong></div>
+          <progress id="bar-laminar" max="100" value="0"></progress>
+        </div>
+        <div class="subscore-row">
+          <div class="field-row"><span>Streamline Smoothness</span><strong id="sub-smooth">--</strong></div>
+          <progress id="bar-smooth" max="100" value="0"></progress>
+        </div>
+        <div class="subscore-row">
+          <div class="field-row"><span>Flow Attachment</span><strong id="sub-attach">--</strong></div>
+          <progress id="bar-attach" max="100" value="0"></progress>
+        </div>
+      </section>
+
+      <section class="metrics-card">
+        <h2>Measured Observations</h2>
+        <dl class="metrics-grid">
+          <div class="metric-item">
+            <dt>Wake / Object Ratio</dt>
+            <dd id="m-wake-ratio">--</dd>
+          </div>
+          <div class="metric-item">
+            <dt>Separation Point</dt>
+            <dd id="m-sep-pct">--</dd>
+          </div>
+          <div class="metric-item">
+            <dt>Max Deflection</dt>
+            <dd id="m-deflection">--</dd>
+          </div>
+          <div class="metric-item">
+            <dt>Peak V / V∞</dt>
+            <dd id="m-max-vel">--</dd>
+          </div>
+          <div class="metric-item">
+            <dt>Min Pressure Cp</dt>
+            <dd id="m-min-cp">--</dd>
+          </div>
+          <div class="metric-item">
+            <dt>Smoke Diffusion</dt>
+            <dd id="m-diffusion">--</dd>
+          </div>
+          <div class="metric-item">
+            <dt>Tracked Streaks</dt>
+            <dd id="m-streaks">--</dd>
+          </div>
+          <div class="metric-item">
+            <dt>Net Downwash</dt>
+            <dd id="m-downwash">--</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section class="insights-card">
+        <h2>Engineering Verdict</h2>
+        <ul class="insights-list" id="insights-list"></ul>
+      </section>
+    </aside>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
